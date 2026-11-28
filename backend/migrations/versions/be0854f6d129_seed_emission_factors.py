@@ -108,33 +108,46 @@ EMISSION_FACTORS = [
 ]
 
 
+
 def upgrade() -> None:
-    # Insert emission factors
     for factor in EMISSION_FACTORS:
-        op.execute(
-            sa.text("""
-                INSERT INTO emission_factors (id, created_at, updated_at, transport_mode, co2_per_km, unit, source, notes)
-                VALUES (gen_random_uuid(), :created_at, :updated_at, :transport_mode, :co2_per_km, :unit, :source, :notes)
-                ON CONFLICT (transport_mode) DO UPDATE SET
-                    co2_per_km = EXCLUDED.co2_per_km,
-                    unit = EXCLUDED.unit,
-                    source = EXCLUDED.source,
-                    notes = EXCLUDED.notes,
-                    updated_at = EXCLUDED.updated_at
-            """),
-            {
-                "created_at": datetime.now(timezone.utc),
-                "updated_at": datetime.now(timezone.utc),
-                **factor,
-            }
+        now = datetime.now(timezone.utc)
+
+        statement = sa.text("""
+            INSERT INTO emission_factors (
+                id, created_at, updated_at, transport_mode,
+                co2_per_km, unit, source, notes
+            )
+            VALUES (
+                gen_random_uuid(), :created_at, :updated_at, :transport_mode,
+                :co2_per_km, :unit, :source, :notes
+            )
+            ON CONFLICT (transport_mode) DO UPDATE SET
+                co2_per_km = EXCLUDED.co2_per_km,
+                unit = EXCLUDED.unit,
+                source = EXCLUDED.source,
+                notes = EXCLUDED.notes,
+                updated_at = EXCLUDED.updated_at
+        """).bindparams(
+            created_at=now,
+            updated_at=now,
+            transport_mode=factor["transport_mode"],
+            co2_per_km=factor["co2_per_km"],
+            unit=factor["unit"],
+            source=factor["source"],
+            notes=factor["notes"],
         )
+
+        op.execute(statement)
 
 
 def downgrade() -> None:
-    # Remove seeded emission factors
     modes = [f["transport_mode"] for f in EMISSION_FACTORS]
+
     for mode in modes:
-        op.execute(
-            sa.text("DELETE FROM emission_factors WHERE transport_mode = :mode"),
-            {"mode": mode},
-        )
+        statement = sa.text(
+            "DELETE FROM emission_factors WHERE transport_mode = :mode"
+        ).bindparams(mode=mode)
+
+        op.execute(statement)
+
